@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from model_finder.candidate_result import CandidateRunner, FittedCandidate
 from model_finder.final_evaluation import evaluate_final, freeze_candidate
+from model_finder.holdout import load_sealed_holdout, load_search_splits
 from model_finder.ledger import read_ledger
 from model_finder.paths import ATTEMPT_PATH, FINAL_PATH, SELECTION_PATH
 from model_finder.reseal import reseal_holdout
@@ -201,3 +202,31 @@ def test_reseal_requires_matching_columns_and_a_note(scored: Path) -> None:
     with pytest.raises(ValidationError):
         reseal_holdout(scored, _new_rows(), "   ")
     assert read_ledger() == []
+
+
+def test_a_failed_reread_keeps_the_first_read_on_record(scored: Path, code_root: Path) -> None:
+    freeze(scored)
+    final = evaluate_final(scored, RUNNERS)
+    with pytest.raises(ValueError, match="not in this runner"):
+        evaluate_final(scored, {}, reread_reason="Another look.")
+    assert evaluate_final(scored, RUNNERS) == final
+    with pytest.raises(ValueError, match="holdout was read"):
+        save_candidate_result(scored, "candidate-a", RUNNERS, code_root)
+
+
+def test_a_reread_replaces_a_final_with_no_attempt(scored: Path) -> None:
+    freeze(scored)
+    evaluate_final(scored, RUNNERS)
+    (scored / ATTEMPT_PATH).unlink()
+    with pytest.raises(ValueError, match="--allow-reread"):
+        evaluate_final(scored, RUNNERS)
+    final = evaluate_final(scored, RUNNERS, reread_reason="Lost the attempt file.")
+    assert "Lost the attempt file." in final.exploratory_reasons[0]
+    assert (scored / "work/rereads/0001/final_evaluation.json").is_file()
+
+
+def test_reseal_stores_rows_in_the_search_column_order(scored: Path) -> None:
+    shuffled = _new_rows()[["label", "signal", "when"]]
+    seal = reseal_holdout(scored, shuffled, "Fresh rows.")
+    search_columns = list(load_search_splits(scored).train.columns)
+    assert list(load_sealed_holdout(seal).holdout.columns) == search_columns

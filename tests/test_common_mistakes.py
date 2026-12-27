@@ -318,10 +318,11 @@ def test_new_rejects_a_slug_that_is_not_a_plain_name(slug: str, consumer: Path, 
     assert not Path("experiments").exists()
 
 
-def test_a_target_with_a_quote_still_generates_valid_code(consumer: Path) -> None:
-    _frame().rename(columns={"label": 'x"y'}).to_csv("odd.csv", index=False)
-    assert main(["new", "odd", "--csv", "odd.csv", "--target", 'x"y']) == 0
-    assert load_runner(Path("experiments/odd/model")).target_column == 'x"y'
+@pytest.mark.parametrize("name", ['x"y', "\U0001f3af"])
+def test_an_odd_target_name_still_generates_valid_code(consumer: Path, name: str) -> None:
+    _frame().rename(columns={"label": name}).to_csv("odd.csv", index=False)
+    assert main(["new", "odd", "--csv", "odd.csv", "--target", name]) == 0
+    assert load_runner(Path("experiments/odd/model").resolve()).target_column == name
 
 
 def test_generated_files_pass_the_format_check(consumer: Path) -> None:
@@ -482,3 +483,11 @@ def test_uv_keeps_the_environment_under_a_custom_data_home() -> None:
 
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert config["tool"]["uv"]["python-preference"] == "managed"
+
+
+def test_a_named_target_wins_over_a_coordinate_column(consumer: Path) -> None:
+    frame = _frame().rename(columns={"label": "target"})
+    frame.insert(0, "y", range(len(frame)))
+    frame.to_csv("points.csv", index=False)
+    assert main(["new", "points", "--csv", "points.csv"]) == 0
+    assert load_runner(Path("experiments/points/model").resolve()).target_column == "target"

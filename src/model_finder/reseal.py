@@ -69,7 +69,7 @@ def reseal_holdout(experiment_dir: Path, rows: pd.DataFrame, provenance_note: st
     """
     require_experiment_dir(experiment_dir)
     with results_lock(experiment_dir):
-        check_replacement_rows(experiment_dir, rows)
+        rows = check_replacement_rows(experiment_dir, rows)
         if not is_sealed(experiment_dir):
             seal, staged = stage_replacement_rows(experiment_dir, str(uuid4()), rows)
             place_staged_file(seal, staged)

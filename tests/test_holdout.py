@@ -127,3 +127,11 @@ def test_temporal_split_holds_out_the_latest_rows() -> None:
     search, holdout = temporal_split(rows().sample(frac=1, random_state=1), "when")
     assert search.train["when"].max() < search.validation["when"].min()
     assert search.validation["when"].max() < holdout.holdout["when"].min()
+
+
+@pytest.mark.parametrize("dtype", ["datetime64[ns]", "float64", "Int64"])
+def test_temporal_split_refuses_a_missing_time(dtype: str) -> None:
+    """A missing time sorts last, so it would land in the holdout as the latest row."""
+    frame = pd.DataFrame({"when": pd.Series([None, *range(1, 20)], dtype=dtype), "x": range(20)})
+    with pytest.raises(ValueError, match="when has 1 missing values"):
+        temporal_split(frame, "when")

@@ -183,6 +183,24 @@ def _load_settings(path: Path) -> dict[str, object]:
     return cast("dict[str, object]", loaded)
 
 
+def _is_own_hook(hook: object, owner: str) -> bool:
+    """Match the path setup writes, because another hook may share the script's file name."""
+    marker = f".agents/hooks/{owner}" if owner == HOOK_SCRIPT else owner
+    return marker in json.dumps(hook)
+
+
+def _without_own_hooks(entry: object, owner: str) -> object | None:
+    """Take this engine's hooks out of one entry. None when nothing else was in it."""
+    grouped = cast("dict[str, object]", entry).get("hooks") if isinstance(entry, dict) else None
+    if not isinstance(grouped, list):
+        return None if _is_own_hook(entry, owner) else entry
+    hooks = cast("list[object]", grouped)
+    kept = [hook for hook in hooks if not _is_own_hook(hook, owner)]
+    if len(kept) == len(hooks):
+        return entry
+    return {**cast("dict[str, object]", entry), "hooks": kept} if kept else None
+
+
 def _install_hook(repo_root: Path, client: HookClient) -> list[str]:
     """Replace this engine's hook in one client's config. Other hooks stay as they are."""
     path = repo_root / client.config_path
@@ -196,10 +214,8 @@ def _install_hook(repo_root: Path, client: HookClient) -> list[str]:
         raise TypeError(
             f"{path}: hooks.{client.event} must be a list. Fix: repair it, then run setup"
         )
-    others = [
-        entry for entry in cast("list[object]", entries) if client.owner not in json.dumps(entry)
-    ]
-    entries[:] = [*others, client.entry()]
+    others = [_without_own_hooks(entry, client.owner) for entry in cast("list[object]", entries)]
+    entries[:] = [*(entry for entry in others if entry is not None), client.entry()]
     if json.dumps(settings) == before:
         return []
     write_json(path, settings)

@@ -36,6 +36,9 @@ def _named_text(payload: dict[str, object]) -> list[str]:
         patch = fields.get("command") or fields.get("input") or ""
         return _PATCHED_PATH.findall(patch) if isinstance(patch, str) else []
     named = [payload.get("command"), payload.get("file_path"), *fields.values()]
+    # Cursor sends an MCP call's input as JSON text, not as an object.
+    if isinstance(tool_input, str):
+        named.append(tool_input)
     return [value if isinstance(value, str) else json.dumps(value) for value in named if value]
 
 

@@ -258,7 +258,8 @@ def load_sealed_holdout(seal: HoldoutSeal) -> HoldoutSplits:
     return HoldoutSplits(holdout=holdout)
 
 
-def check_replacement_rows(experiment_dir: Path, rows: pd.DataFrame) -> None:
+def check_replacement_rows(experiment_dir: Path, rows: pd.DataFrame) -> pd.DataFrame:
+    """Return the rows in the search rows' column order, for a model that reads by position."""
     if rows.empty:
         raise ValueError("New holdout rows must be non-empty. Fix: pass a file that has rows")
     search = load_search_splits(experiment_dir)
@@ -267,6 +268,7 @@ def check_replacement_rows(experiment_dir: Path, rows: pd.DataFrame) -> None:
             "New holdout rows must have the same columns as the search rows. "
             f"Fix: use these columns: {sorted(str(column) for column in search.train.columns)}"
         )
+    return rows[list(search.train.columns)]
 
 
 def stage_replacement_rows(

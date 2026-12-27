@@ -40,7 +40,9 @@ def _template(name: str, **values: str) -> str:
 
 
 def _choose_target(rows: pd.DataFrame, target: str | None) -> str:
-    named = [column for column in rows.columns if str(column).lower() in _TARGET_NAMES]
+    named = [
+        column for name in _TARGET_NAMES for column in rows.columns if str(column).lower() == name
+    ]
     chosen = target or (named[0] if named else str(rows.columns[-1]))
     if chosen not in rows.columns:
         raise ValueError(
@@ -92,7 +94,7 @@ def load_runner(model_dir: Path) -> RunnerConfig:
 
 def _text(value: str | None) -> str:
     """Write a value as Python source in the formatter's own style."""
-    return "None" if value is None else json.dumps(value)
+    return "None" if value is None else json.dumps(value, ensure_ascii=False)
 
 
 def _write_code(
@@ -134,7 +136,7 @@ def _write_code(
             "scaffold_candidates.py.txt",
             SLUG=slug,
             TARGET=_text(target),
-            NOT_FEATURES=json.dumps(not_features),
+            NOT_FEATURES=json.dumps(not_features, ensure_ascii=False),
             KIND="classification" if binary else "regression",
         )
         + _template("scaffold_candidate.py.txt", NAME="linear"),

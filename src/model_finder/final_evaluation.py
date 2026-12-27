@@ -300,9 +300,7 @@ def evaluate_final(
         attempt_path = experiment_dir / ATTEMPT_PATH
         final_path = experiment_dir / FINAL_PATH
 
-        if attempt_path.exists() and reread_reason is not None:
-            replace_read_evidence(experiment_dir)
-        if attempt_path.exists():
+        if attempt_path.exists() and reread_reason is None:
             attempt = FinalAttempt.model_validate_json(read_text(attempt_path))
             if attempt.selection_sha256 != selection_sha256 or attempt.holdout != seal:
                 raise ValueError(
@@ -315,7 +313,7 @@ def evaluate_final(
                     "the estimate exploratory"
                 )
             return _completed_evaluation(experiment_dir, selection, attempt)
-        if final_path.exists():
+        if final_path.exists() and reread_reason is None:
             raise ValueError(f"{FINAL_PATH}: has no recorded attempt. {_RUN_THE_FINAL_AGAIN}")
         if selected.candidate_id not in candidate_runners:
             raise ValueError(
@@ -352,6 +350,9 @@ def evaluate_final(
                 recorded_at=utc_now(),
             )
         )
+        # Only now is the new read certain. A check that failed above keeps the earlier evidence.
+        if attempt_path.exists() or final_path.exists():
+            replace_read_evidence(experiment_dir)
         write_json(attempt_path, attempt_payload)
 
         holdout = load_sealed_holdout(seal)
