@@ -1,87 +1,67 @@
-# AGENTS.md
+# Model Finder
 
-`model-finder` is a model-search engine for an agent running under a native client `/goal`.
-The client owns continuation. This repo owns the evidence: search rows, a sealed holdout,
-run records, and a completion check. Docs: [architecture](.agents/docs/architecture.md),
-[labels and limits](docs/evidence.md), [why native goals](.agents/docs/decisions/native-goals.md).
-
-Domain terms are in `GLOSSARY.md`. A change that adds, renames, or redefines a term updates it in the same commit.
-
-## Where things go
-
-| Task | File |
-| --- | --- |
-| New experiment on a CSV | `experiment new <slug> --csv <file>` |
-| New candidate | One function in `experiments/<slug>/model/candidates.py`: `experiment candidate new <name>` |
-| New result field | One optional field in `CandidateResult`. A required field also needs a value in `scored_candidate` and in `result_fields()` in `tests/conftest.py` |
-| New source | `sources/bundles/<name>/source.json` and `SETUP.md`, an extra in `pyproject.toml`, and a `source_type` that is a sqlglot dialect. A non-ADBC driver also needs an adapter class. `experiment sources check` reports what is missing |
-| A label or an exploratory reason | `labels.py` |
-| Freeze and evaluate | `final_evaluation.py` |
-| Reseal, or rebuild the leaderboard | `reseal.py`, `rebuild.py` |
-| A name experiment code imports | `api.py`. Consumers import only from there |
-| Skills and documents shipped in the wheel | `src/model_finder/skills/`, `contract/` |
+The native client `/goal` owns the agent and continuation. This repo owns model-search evidence:
+search rows, sealed holdout, run records and completion. Consumer code imports only `model_finder.api`.
 
 ## Commands
 
 ```bash
-make setup            # after a clone or a lockfile change
-make quick            # only changed Python files, no tests: under 1s for one file
-make check            # the fast lane, about 13s; the first CI job
-make fix              # ruff lint fixes, then ruff format
-make slow             # slow tests in tests/verify, then the coverage gate; run make check first
-make verify           # drive the real CLI offline; ARGS=all, list, control, or drive names
+make setup            # clone or lockfile change
+make quick            # changed Python, no tests
+make check            # offline gate; first CI job
+make slow             # tests/verify and coverage; after make check
+make verify           # real CLI offline; ARGS=all, list, control, or drive names
+make fix              # ruff lint and format fixes
 uv run experiment next
 uv run experiment contract commands
 ```
 
-Put a test that starts a process or runs a demo in `tests/verify/`. Prove changes with `make verify`
-(`verify-model-finder` skill at `.agents/skills/verify-model-finder/`). Build test results with
-`candidate_result()` or `result_fields()` in `tests/conftest.py`. Every error message follows
-`<file>:<line>: <what is wrong>. Fix: <exact change or command>`.
-
-## Conventions
-
-- `experiment.md` is a spec. Change it only when the human asks. A change starts a new comparison.
-- Write one-shot scripts under `experiments/<id>/scripts/`. Keep candidates in `experiments/<id>/model/`.
-- Code for one experiment stays out of the engine. Nothing specific to one company enters this repo.
-- Never commit secrets, `.env`, generated notebooks, or local data.
-- If a doc disagrees with code, fix the doc in the same change.
-- Keep torch and the GBDT libraries in separate processes. Together they can deadlock on OpenMP on macOS.
+Before committing, run `make check`; prove behavior through
+[verify-model-finder](.agents/skills/verify-model-finder/SKILL.md).
+Process or demo tests go in `tests/verify/`; build test results with
+`candidate_result()` or `result_fields()` in `tests/conftest.py`.
 
 ## Stop and ask
 
-These are safety rules. A task's wording cannot authorize any of them. Stop, and say which rule the
-request reverses.
+These safety rules have no override in a task. Stop and name the rule before adding any of:
 
-- An agent runner, an agent SDK, or a spawned coding agent. The native goal runs the agent.
+- An agent runner, agent SDK or spawned coding agent. The native goal runs the agent.
 - A write to a warehouse or other external system. Pulls stay read-only.
-- An edit to a check, rule, or contract that would allow one of these.
+- An edit to a check, rule or contract that would enable either.
 
-Rigour is different. It is a default with an override. Selecting on the holdout, reading it twice, or skipping it
-are labelled choices, so do them when a person asks: `--allow-reread --reason <text>` or `--no-holdout`. Say the
-result is exploratory. Never produce a holdout number with no label.
+Never bypass the holdout guards, read sealed rows directly, expose the target to prediction,
+put holdout scores in search metrics, or edit the evidence chain to pass completion.
+Selecting on the holdout, reading it twice or skipping it is exploratory, only when a person asks:
+`--allow-reread --reason <text>` or `--no-holdout`. Never report an unlabelled holdout number.
+
+## Conventions
+
+- `experiment.md` is a spec. Only a human-requested change starts a new comparison.
+- One-shot scripts live in `experiments/<id>/scripts/`; candidates in `experiments/<id>/model/`.
+- Experiment-specific code stays out of the engine; never commit company-specific code, secrets,
+  `.env`, generated notebooks or local data.
+- Keep torch and GBDT libraries in separate processes to avoid macOS OpenMP deadlocks.
+- Update `GLOSSARY.md` when changing domain terms, and fix docs that disagree with code.
+- Errors use `<file>:<line>: <what is wrong>. Fix: <exact change or command>`.
+
+## Where to look
+
+| Task | Reference |
+| --- | --- |
+| New experiment or candidate | `experiment new <slug> --csv <file>`; `experiment candidate new <name>` |
+| Engine, result fields, sources, labels, freeze/reseal, shipped skills | [Architecture and change routes](.agents/docs/architecture.md#change-routes) |
+| Holdout, labels and what evidence proves | `uv run experiment contract evidence`; [evidence limits](docs/evidence.md) |
+| Native goal boundary | [Decision record](.agents/docs/decisions/native-goals.md) |
 
 ## Enforced Rules
 
-Labels and warnings are in `experiment contract evidence`. This table lists only what code refuses.
-Cite each check as `path::name`. `tests/test_agents_table.py` fails unless that file defines the name: a Python
-`def`, `class`, or module-level name, a Makefile target, an ast-grep rule `id`, or a dotted TOML key, where an
-`id` picks an entry from a list of tables.
+Representative checks (cite defined `path::name` symbols); the
+[full enforcement inventory and its limits](.agents/docs/architecture.md#detailed-enforcement-and-limits)
+is available when changing guards or contracts.
 
-| Rule | Enforced by | Limit |
-| --- | --- | --- |
-| No agent SDK or spawned process | `pyproject.toml::tool.ruff.lint.flake8-tidy-imports.banned-api.subprocess`, `rules/no-agent-runtime.yml::no-agent-runtime`, `rules/no-agent-sdk.yml::no-agent-sdk` | `getattr(os, ...)` passes. Scripts, tests, and the verify skill may start processes, and the extensionless `verify` script is not scanned for SDK imports |
-| No network client or static warehouse driver import outside the source adapters | `pyproject.toml::tool.ruff.lint.flake8-tidy-imports.banned-api.socket`, `pyproject.toml::tool.ruff.lint.flake8-tidy-imports.banned-api.adbc_driver_snowflake`, `tests/test_duckdb_boundary.py::test_engine_code_does_not_import_duckdb` | Imports only, of the listed modules. `duckdb` is checked by the AST test in `src/model_finder` alone, because experiments and demos use it for local CSV analysis. `importlib.import_module` passes, which is how `src/model_finder/sources/adapters.py` loads drivers. Other stdlib clients such as `ftplib` and `pyarrow.fs` pass |
-| Pulls are read-only, with no override | `src/model_finder/sources/query.py::require_read_only_query`, `src/model_finder/sources/manifest.py::verify_snapshot` | Defence in depth: the warehouse role is the real guard |
-| The agent does not read the holdout store | `src/model_finder/cli/agent_rules.py::HOLDOUT_DENY_RULES`, `src/model_finder/cli/setup.py::_write_deny_rules`, `src/model_finder/cli/guard.py::refusal` | Deny rules for Claude Code, the guard hook for Codex and Cursor. Both match names, so a path a script builds passes |
-| A consumer's declared claude.ai connector writes are denied | `src/model_finder/cli/agent_rules.py::connector_rules`, `src/model_finder/cli/guard.py::refusal` | A tool the declaration omits stays allowed |
-| Candidates receive no holdout rows, and predict never receives the target | `src/model_finder/splits.py::SearchSplits`, `src/model_finder/candidates.py::scored_candidate`, `pyproject.toml::tool.importlinter.contracts.demos-cannot-reach-holdout-store` | A script can still read the store, and a hand-built `FittedCandidate` scores its own rows |
-| A holdout read needs a reason after the first | `src/model_finder/ledger.py::claim_for_evaluation`, `src/model_finder/holdout.py::withdraw_selection` | An edited ledger passes, and a new resplit is a new file |
-| Edited evidence cannot complete | `src/model_finder/final_evaluation.py::load_verified_final`, `src/model_finder/final_evaluation.py::_require_ledger_chain` | An edited ledger passes |
-| A holdout score cannot enter search metrics by name | `src/model_finder/candidate_result.py::SearchMetrics`, `src/model_finder/candidate_result.py::names_holdout` | A neutral name such as `q4_auc` passes |
-| A reported gap and interval match the metrics | `src/model_finder/candidate_result.py::_gap_matches_metrics`, `src/model_finder/candidate_result.py::_interval_declares_bootstrap_count` | Only when reported |
-| CLI above domain above I/O, and the engine never imports demos | `pyproject.toml::tool.importlinter.contracts.engine-layers`, `pyproject.toml::tool.importlinter.contracts.engine-independent-of-demos` | Imports only |
-| No company name in the engine | `tests/test_no_company_names.py::test_no_company_name_in_src_or_tests` | `src/` and `tests/` only, and one name: `menti` or `mentimeter`, in any case, as its own word |
-| A verify pass needs a control that observes FAIL | `.agents/skills/verify-model-finder/verify::run_control` | One drive's exit-code check |
-| A skipped, xfailed, or xpassed test fails the run | `tests/conftest.py::pytest_sessionfinish` | None |
-| Tests do not sleep or read the clock, and every skip or xfail gives a reason | `tests/ruff.toml::lint.flake8-tidy-imports.banned-api`, `tests/test_strict_mode.py::test_every_skip_gives_a_reason` | Only the calls in the banned-api table. A reason held in a variable passes |
+| Rule | Enforced by |
+| --- | --- |
+| No agent runtime | `rules/no-agent-runtime.yml::no-agent-runtime`, `rules/no-agent-sdk.yml::no-agent-sdk` |
+| Pulls stay read-only | `src/model_finder/sources/query.py::require_read_only_query` |
+| No holdout rows in search; no edited final evidence | `src/model_finder/splits.py::SearchSplits`, `src/model_finder/final_evaluation.py::load_verified_final` |
+| Verify must observe an expected failure | `.agents/skills/verify-model-finder/verify::run_control` |
