@@ -72,4 +72,4 @@ secrets:
 
 vulnerabilities:
 	uv export --quiet --frozen --all-extras --all-groups --no-hashes --no-emit-project --output-file .audit-requirements.txt
-	$(RUN) pip-audit --requirement .audit-requirements.txt --no-deps --disable-pip --progress-spinner off || status=$$?; rm -f .audit-requirements.txt; exit $${status:-0}
+	$(RUN) python scripts/audit_dependencies.py .audit-requirements.txt || status=$$?; rm -f .audit-requirements.txt; exit $${status:-0}
