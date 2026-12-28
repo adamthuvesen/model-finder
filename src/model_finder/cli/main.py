@@ -249,6 +249,11 @@ def _seal(args: argparse.Namespace) -> int:
 
 def _reseal(args: argparse.Namespace) -> int:
     rows_path = Path(args.rows)
+    # pandas reports a missing file with only its name, so the error would name no fix.
+    if not rows_path.exists():
+        raise FileNotFoundError(
+            f"{rows_path}: no such file. Fix: pass the path to new rows with --rows"
+        )
     seal = reseal_holdout(Path(args.experiment).resolve(), pd.read_parquet(rows_path), args.note)
     print(f"Sealed {seal.holdout_rows} new rows: {seal.holdout_sha256}")
     warn_rows_stay_readable(rows_path)
