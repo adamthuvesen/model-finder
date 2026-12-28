@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from model_finder.final_evaluation import evaluate_final, freeze_candidate
+from model_finder.rebuild import rebuild_results
 from model_finder.results import load_results
 from model_finder.run_evidence import RunEvidence, run_evidence_staleness
 from model_finder.runner import ExperimentSeed, init_experiment_dir, save_candidate_result
@@ -96,6 +97,7 @@ def test_changed_specification_cannot_join_the_leaderboard(scored: Path, code_ro
     runners = {"candidate-a": fitted, "other": lambda splits: fitted(splits, "other")}
     with pytest.raises(ValueError, match="different specifications"):
         save_candidate_result(scored, "other", runners, code_root)
+    assert "already matches 1" in rebuild_results(scored)
 
 
 def test_legacy_leaderboard_with_holdout_metrics_fails_loudly(
@@ -160,3 +162,13 @@ def test_force_refuses_to_erase_consumed_holdout_evidence(scored: Path, code_roo
     evaluate_final(scored, {"candidate-a": fitted})
     with pytest.raises(ValueError, match="consumed"):
         init_experiment_dir(scored, ExperimentSeed("experiment"), force=True)
+
+
+def test_force_keeps_the_evidence_of_a_replaced_read(scored: Path, code_root: Path) -> None:
+    freeze_candidate(scored, "candidate-a", "label")
+    evaluate_final(scored, {"candidate-a": fitted})
+    save_candidate_result(
+        scored, "candidate-a", {"candidate-a": fitted}, code_root, reread_reason="More search."
+    )
+    init_experiment_dir(scored, ExperimentSeed("experiment"), force=True)
+    assert (scored / "work/rereads/0001/final_evaluation.json").is_file()

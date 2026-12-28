@@ -72,6 +72,14 @@ def test_codex_allows(payload, repo: Path, monkeypatch, capsys) -> None:
         ),
         ({"hook_event_name": "beforeMCPExecution", "tool_name": "slack_send_message"}, "deny"),
         ({"hook_event_name": "beforeMCPExecution", "tool_name": "slack_read_channel"}, "allow"),
+        (
+            {
+                "hook_event_name": "beforeMCPExecution",
+                "tool_name": "read_file",
+                "tool_input": json.dumps({"path": STORE_FILE}),
+            },
+            "deny",
+        ),
     ],
 )
 def test_cursor_answers_every_call(payload, permission, repo, monkeypatch, capsys) -> None:

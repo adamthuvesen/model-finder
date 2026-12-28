@@ -176,3 +176,22 @@ def test_the_hook_script_never_blocks_without_a_venv(tmp_path: Path) -> None:
     assert shutil.which("git")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     assert _run_hook(repo, "a.py").returncode == 0
+
+
+def test_setup_keeps_hooks_that_share_a_group_or_a_file_name(tmp_path: Path) -> None:
+    assert main(["setup", "--repo", str(tmp_path)]) == 0
+    path = tmp_path / ".claude/settings.json"
+    settings = json.loads(path.read_text())
+    entries = settings["hooks"]["PostToolUse"]
+    beside = {"type": "command", "command": "theirs.sh"}
+    entries[0]["hooks"].append(beside)
+    same_name = {
+        "matcher": "Write",
+        "hooks": [{"type": "command", "command": "sh .claude/hooks/post_edit.sh"}],
+    }
+    entries.append(same_name)
+    path.write_text(json.dumps(settings))
+    assert main(["setup", "--repo", str(tmp_path)]) == 0
+    kept = json.loads(path.read_text())["hooks"]["PostToolUse"]
+    assert kept[:2] == [{"matcher": "Edit|Write", "hooks": [beside]}, same_name]
+    assert len(kept) == 3

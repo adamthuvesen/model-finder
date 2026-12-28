@@ -67,26 +67,27 @@ def search_data_identity(splits: SearchSplits) -> SearchDataIdentity:
 
 
 def parsed_times(rows: pd.DataFrame, time_column: str) -> pd.Series:
-    """Return values that sort in time order. Text never sorts as text."""
+    """Return values that sort in time order. Text never sorts as text, and a missing time has no place."""
     values = rows[time_column]
     if pd.api.types.is_numeric_dtype(values) or pd.api.types.is_datetime64_any_dtype(values):
-        return values
-    example = values.iloc[0] if len(values) else None
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            parsed = pd.to_datetime(values, errors="raise")
-    except (ValueError, TypeError) as exc:
-        raise ValueError(
-            f"time column {time_column} does not parse as dates, such as {example!r}. "
-            "Fix: convert it in rows_loader with `pd.to_datetime(..., format=...)`, "
-            "or choose another column"
-        ) from exc
+        parsed = values
+    else:
+        example = values.iloc[0] if len(values) else None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                parsed = pd.to_datetime(values, errors="raise")
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                f"time column {time_column} does not parse as dates, such as {example!r}. "
+                "Fix: convert it in rows_loader with `pd.to_datetime(..., format=...)`, "
+                "or choose another column"
+            ) from exc
     missing = int(parsed.isna().sum())
     if missing:
         raise ValueError(
             f"time column {time_column} has {missing} missing values. "
-            "Fix: drop those rows in rows_loader"
+            "Fix: drop those rows in rows_loader, or in the pull query"
         )
     return parsed
 

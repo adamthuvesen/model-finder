@@ -21,6 +21,7 @@ from model_finder.paths import (
     HOLDOUT_HISTORY_DIR,
     HOLDOUT_SEAL_FILE_NAME,
     JOURNAL_FILE_NAME,
+    REREADS_DIR,
     RESEARCH_SOURCES_FILE_NAME,
     SPECIFICATION_FILE_NAME,
     WORK_DIRNAME,
@@ -131,6 +132,10 @@ def save_candidate_result(
     with results_lock(experiment_dir):
         withdraw_selection(experiment_dir, reread_reason)
         others = [r for r in load_results(experiment_dir) if r.candidate_id != candidate_id]
+        # A record the leaderboard refuses would make every later rebuild fail.
+        comparison_problems = comparison_errors([*others, recorded])
+        if comparison_problems:
+            raise ValueError("; ".join(comparison_problems))
         write_run_evidence(experiment_dir, evidence)
         write_results(experiment_dir, [*others, recorded])
     return recorded
@@ -145,7 +150,7 @@ class ExperimentSeed:
 
 
 def _remove_seeded_artifacts(experiment_dir: Path) -> None:
-    """Remove files a fresh start replaces. The seal, data, and holdout history always stay."""
+    """Remove files a fresh start replaces. The seal, data, and records of holdout reads always stay."""
     if (experiment_dir / ATTEMPT_PATH).exists():
         raise ValueError(
             "Final evaluation consumed this holdout. Preserve the evidence: "
@@ -156,9 +161,10 @@ def _remove_seeded_artifacts(experiment_dir: Path) -> None:
     for name in SEEDED_DIRECTORIES - {WORK_DIRNAME}:
         shutil.rmtree(experiment_dir / name, ignore_errors=True)
     work = experiment_dir / WORK_DIRNAME
+    kept = {(experiment_dir / name).resolve() for name in (HOLDOUT_HISTORY_DIR, REREADS_DIR)}
     if work.is_dir():
         for entry in work.iterdir():
-            if entry.resolve() == (experiment_dir / HOLDOUT_HISTORY_DIR).resolve():
+            if entry.resolve() in kept:
                 continue
             if entry.is_dir():
                 shutil.rmtree(entry)
