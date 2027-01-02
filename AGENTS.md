@@ -26,7 +26,7 @@ Domain terms are in `GLOSSARY.md`. A change that adds, renames, or redefines a t
 ```bash
 make setup            # after a clone or a lockfile change
 make quick            # only changed Python files, no tests: under 1s for one file
-make check            # the fast lane, about 13s; the first CI job
+make check            # the fast lane, about 13s; runs before make slow in the same CI job
 make fix              # ruff lint fixes, then ruff format
 make slow             # slow tests in tests/verify, then the coverage gate; run make check first
 make verify           # drive the real CLI offline; ARGS=all, list, control, or drive names
